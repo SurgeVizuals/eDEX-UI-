@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>eDEX-UI // MUHAMMAD</title>
+<style>
+  :root {
+    --bg: #040608;
+    --panel: #0a0e13;
+    --accent: #ffffff;
+    --accent-dim: rgba(255, 255, 255, 0.16);
+    --text: #eef6fa;
+    --muted: #667b85;
+    --border: rgba(255, 255, 255, 0.30);
+    --font: "Consolas", "Courier New", monospace;
+  }
+  [data-theme="cyan"]      { --accent: #00f0ff; --accent-dim: rgba(0, 240, 255, 0.2); --text: #d8f8ff; --border: rgba(0, 240, 255, 0.32); }
+  [data-theme="cyberpunk"] { --accent: #ff2ea6; --accent-dim: rgba(255, 46, 166, 0.2); --text: #ffe0f3; --border: rgba(255, 46, 166, 0.35); }
+  [data-theme="matrix"]    { --accent: #00ff66; --accent-dim: rgba(0, 255, 102, 0.18); --text: #d6ffe6; --border: rgba(0, 255, 102, 0.32); }
+  [data-theme="red"]       { --accent: #ff3b3b; --accent-dim: rgba(255, 59, 59, 0.2); --text: #ffe1e1; --border: rgba(255, 59, 59, 0.35); }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); overflow: hidden; }
+  body.crt::after {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; z-index: 999;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.2) 0px, rgba(0,0,0,0.2) 1px, transparent 1px, transparent 3px);
+  }
+
+  #boot-screen {
+    position: fixed; inset: 0; z-index: 950;
+    background: #030406;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    padding: 20px; transition: opacity 0.7s ease;
+  }
+  #boot-screen.hidden { opacity: 0; pointer-events: none; display: none; }
+  #boot-code {
+    width: min(920px, 95vw);
+    height: 62vh;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--accent);
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-all;
+    transition: opacity 0.65s ease;
+  }
+  #boot-code.fade-out { opacity: 0; }
+  #hello-banner {
+    position: absolute;
+    font-size: clamp(28px, 6vw, 64px);
+    font-weight: 700;
+    letter-spacing: 6px;
+    color: var(--accent);
+    text-shadow: 0 0 24px var(--accent-dim);
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+    transition: opacity 1s ease, transform 1s ease;
+    border: 1px solid var(--border);
+    padding: 14px 34px;
+    background: rgba(5, 8, 12, 0.9);
+    pointer-events: none;
+  }
+  #hello-banner.show { opacity: 1; transform: translateY(0) scale(1); }
+  #boot-meta {
+    position: fixed; left: 16px; bottom: 16px;
+    font-size: 11px; color: var(--muted);
+  }
+  #skip-boot { position: fixed; right: 16px; bottom: 16px; }
+
+  .app {
+    display: grid;
+    grid-template-rows: 42px 1fr 190px;
+    grid-template-columns: 270px 1fr 270px;
+    gap: 8px;
+    height: 100vh;
+    padding: 8px;
+  }
+  .reveal {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+  .reveal.on { opacity: 1; transform: translateY(0) scale(1); }
+
+  .topbar {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--panel); border: 1px solid var(--border); padding: 0 12px;
+    font-size: 12px; letter-spacing: 1px;
+  }
+  .topbar .left, .topbar .right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .badge { color: var(--accent); font-weight: bold; border: 1px solid var(--border); padding: 2px 8px; }
+
+  button {
+    background: transparent; color: var(--text); border: 1px solid var(--border);
+    padding: 4px 8px; font-family: var(--font); font-size: 11px; cursor: pointer;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  button:hover, button.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    padding: 10px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .panel-title {
+    font-size: 11px; color: var(--accent); letter-spacing: 1.5px;
+    border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 8px;
+    display: flex; justify-content: space-between;
+  }
+  .clock { font-size: 26px; font-weight: bold; color: var(--accent); letter-spacing: 2px; margin-bottom: 4px; }
+  .subinfo { font-size: 11px; color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+  .stat-row { display: flex; justify-content: space-between; font-size: 11px; margin: 4px 0; }
+  canvas.graph { width: 100%; height: 64px; background: #040608; border: 1px solid var(--accent-dim); margin-bottom: 8px; }
+  canvas.globe { width: 100%; height: 180px; background: #040608; border: 1px solid var(--accent-dim); margin-bottom: 8px; }
+
+  .terminal-panel { grid-column: 2; grid-row: 2; }
+  #term-output {
+    flex: 1; overflow-y: auto; font-size: 13px; line-height: 1.45;
+    white-space: pre-wrap; word-break: break-word; padding-right: 4px;
+  }
+  #term-output .accent { color: var(--accent); font-weight: bold; }
+  #term-output .muted { color: var(--muted); }
+  .term-input-row {
+    display: flex; align-items: center; gap: 6px;
+    border-top: 1px solid var(--border); padding-top: 8px; margin-top: 6px;
+  }
+  .prompt { color: var(--accent); font-weight: bold; font-size: 13px; }
+  #term-input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: var(--font); font-size: 13px;
+  }
+
+  .bottom-row {
+    grid-column: 1 / -1; grid-row: 3;
+    display: grid; grid-template-columns: 340px 1fr; gap: 8px;
+  }
+  .fs-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 11px; overflow-y: auto; }
+  .fs-item { border: 1px solid var(--accent-dim); padding: 6px; text-align: center; }
+  .fs-item span { display: block; color: var(--accent); font-size: 10px; margin-bottom: 2px; }
+
+  .keyboard { display: flex; flex-direction: column; justify-content: center; gap: 5px; height: 100%; }
+  .kb-row { display: flex; justify-content: center; gap: 5px; }
+  .key {
+    min-width: 34px; height: 32px; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; user-select: none; cursor: pointer; transition: 0.08s;
+  }
+  .key.wide { min-width: 68px; }
+  .key.space { min-width: 220px; }
+  .key.active { background: var(--accent); color: #000; font-weight: bold; box-shadow: 0 0 10px var(--accent); }
+
+  #matrix-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 900; display: none; opacity: 0.45; }
+
+  @media (max-width: 960px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; overflow-y: auto; }
+    .panel.side { display: none; }
+    .bottom-row { grid-template-columns: 1fr; }
+    .terminal-panel { grid-column: 1; }
+  }
+</style>
+</head>
+<body class="crt" data-theme="classic">
+<canvas id="matrix-canvas"></canvas>
+
+<div id="boot-screen">
+  <div id="boot-code">BOOTING KERNEL...</div>
+  <div id="hello-banner">Hello, Muhammad</div>
+  <div id="boot-meta">STREAM: 0.0s / 5.0s</div>
+  <button id="skip-boot" onclick="finishBoot()">SKIP INTRO</button>
+</div>
+
+<div class="app">
+  <div class="topbar reveal" id="el-top">
+    <div class="left">
+      <span class="badge">eDEX-UI</span>
+      <span>USER: <strong style="color:var(--accent)">MUHAMMAD</strong></span>
+      <span style="color:var(--muted)">| ALMALYK, UZ</span>
+    </div>
+    <div class="right">
+      <button onclick="replayBoot()">BOOT</button>
+      <button onclick="toggleFullscreen()">FULLSCREEN</button>
+      <button onclick="setTheme('classic')" class="active" id="btn-classic">Classic</button>
+      <button onclick="setTheme('cyan')" id="btn-cyan">Cyan</button>
+      <button onclick="setTheme('cyberpunk')" id="btn-cyberpunk">Cyber</button>
+      <button onclick="setTheme('matrix')" id="btn-matrix">Matrix</button>
+      <button onclick="setTheme('red')" id="btn-red">Red</button>
+      <button onclick="toggleCRT()" id="btn-crt">CRT: ON</button>
+    </div>
+  </div>
+
+  <div class="panel side reveal" id="el-left">
+    <div class="panel-title"><span>SYSTEM</span><span>LOCAL</span></div>
+    <div class="clock" id="clock">00:00:00</div>
+    <div class="subinfo" id="date-line">LOADING...<br/>HOST: MUHAMMAD-NODE</div>
+    <div class="panel-title"><span>CPU LOAD</span><span id="cpu-pct">12%</span></div>
+    <canvas class="graph" id="cpu-canvas" width="248" height="64"></canvas>
+    <div class="panel-title"><span>MEMORY</span><span id="mem-pct">48%</span></div>
+    <canvas class="graph" id="mem-canvas" width="248" height="64"></canvas>
+    <div class="panel-title"><span>PROCESSES</span><span>PID</span></div>
+    <div class="stat-row"><span>edex-shell</span><span>1042</span></div>
+    <div class="stat-row"><span>boot-anim</span><span>1890</span></div>
+    <div class="stat-row"><span>usb-daemon</span><span>3091</span></div>
+  </div>
+
+  <div class="panel terminal-panel reveal" id="el-term">
+    <div class="panel-title"><span>MAIN TERMINAL</span><span>INTERACTIVE</span></div>
+    <div id="term-output"></div>
+    <div class="term-input-row">
+      <span class="prompt">muhammad@edex:~$</span>
+      <input id="term-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type 'help' or 'demo_usb device1'..." />
+    </div>
+  </div>
+
+  <div class="panel side reveal" id="el-right">
+    <div class="panel-title"><span>NETWORK</span><span>ONLINE</span></div>
+    <div class="subinfo">IP: 192.168.1.42<br/>LOC: ALMALYK, UZ<br/>MODE: SIMULATED</div>
+    <canvas class="globe" id="globe-canvas" width="248" height="180"></canvas>
+    <div class="panel-title"><span>TRAFFIC</span><span id="net-spd">2.4 MB/s</span></div>
+    <canvas class="graph" id="net-canvas" width="248" height="64"></canvas>
+  </div>
+
+  <div class="bottom-row">
+    <div class="panel reveal" id="el-fs">
+      <div class="panel-title"><span>FILESYSTEM</span><span>/home/muhammad</span></div>
+      <div class="fs-grid">
+        <div class="fs-item"><span>DIR</span>projects</div>
+        <div class="fs-item"><span>DIR</span>scripts</div>
+        <div class="fs-item"><span>DIR</span>configs</div>
+        <div class="fs-item"><span>FILE</span>boot.log</div>
+        <div class="fs-item"><span>FILE</span>notes.txt</div>
+        <div class="fs-item"><span>DEMO</span>usb_list</div>
+      </div>
+    </div>
+    <div class="panel reveal" id="el-kb">
+      <div class="panel-title"><span>VIRTUAL KEYBOARD</span><span>TAP / SYNC</span></div>
+      <div class="keyboard" id="keyboard"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const PRANK_DEVICES = {
+    "device1": { name: "DEMO-PHONE-01", pin: "XXXX" },
+    "device2": { name: "DEMO-PHONE-02", pin: "YYYY" },
+    "device3": { name: "DEMO-TABLET",   pin: "ZZZZ" }
+  };
+
+  let bootTimers = [];
+  let codeStreamTimer = null;
+  let tickTimer = null;
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  function setTheme(name) {
+    document.body.setAttribute("data-theme", name);
+    document.querySelectorAll(".topbar button[id^='btn-']").forEach(b => {
+      if (["btn-classic","btn-cyan","btn-cyberpunk","btn-matrix","btn-red"].includes(b.id)) {
+        b.classList.toggle("active", b.id === "btn-" + name);
+      }
+    });
+  }
+  function toggleCRT() {
+    document.body.classList.toggle("crt");
+    document.getElementById("btn-crt").textContent = "CRT: " + (document.body.classList.contains("crt") ? "ON" : "OFF");
+  }
+
+  const codeSnippets = [
+    "mov rax, qword ptr [rsp+0x28] ; init_ring()",
+    "syscall_tbl[0x4b] -> sys_io_uring_setup(4096)",
+    "mapping telemetry pages [0x0000..0xFFFF] -> OK",
+    "aesni + sha256 loaded into vector lane 0..7",
+    "net_tap0: link up 10Gb/s | 40.8448, 69.5983",
+    "vfs_cache: dentry_hash=0x9d44f1a2 hits=184920",
+    "sandbox: outbound_exfil=BLOCKED policy=LOCAL_ONLY"
+  ];
+
+  function clearBootTimers() {
+    bootTimers.forEach(t => clearTimeout(t));
+    bootTimers = [];
+    if (codeStreamTimer) { clearInterval(codeStreamTimer); codeStreamTimer = null; }
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+
+  function runBootSequence() {
+    clearBootTimers();
+    document.querySelectorAll(".reveal").forEach(el => el.classList.remove("on"));
+
+    const screen = document.getElementById("boot-screen");
+    const codeEl = document.getElementById("boot-code");
+    const helloEl = document.getElementById("hello-banner");
+    const metaEl = document.getElementById("boot-meta");
+
+    screen.classList.remove("hidden");
+    codeEl.classList.remove("fade-out");
+    helloEl.classList.remove("show");
+    codeEl.textContent = "";
+
+    const start = Date.now();
+    tickTimer = setInterval(() => {
+      const sec = Math.min(5, (Date.now() - start) / 1000).toFixed(1);
+      metaEl.textContent = `STREAM: ${sec}s / 5.0s`;
+    }, 100);
+
+    const lines = [];
+    codeStreamTimer = setInterval(() => {
+      const hex = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0");
+      const base = codeSnippets[Math.floor(Math.random() * codeSnippets.length)];
+      lines.push(`[${hex}] ${base}`);
+      if (lines.length > 34) lines.shift();
+      codeEl.textContent = lines.join("\n");
+    }, 70);
+
+    bootTimers.push(setTimeout(() => {
+      if (codeStreamTimer) { clearInterval(codeStreamTimer); codeStreamTimer = null; }
+      if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+      metaEl.textContent = "STREAM: 5.0s / 5.0s";
+      codeEl.classList.add("fade-out");
+    }, 5000));
+
+    bootTimers.push(setTimeout(() => {
+      helloEl.classList.add("show");
+    }, 5550));
+
+    bootTimers.push(setTimeout(() => {
+      screen.classList.add("hidden");
+      const revealOrder = [
+        ["el-right", 0],
+        ["el-fs",    320],
+        ["el-top",   640],
+        ["el-left",  960],
+        ["el-term",  1280],
+        ["el-kb",    1600]
+      ];
+      revealOrder.forEach(([id, delay]) => {
+        bootTimers.push(setTimeout(() => {
+          document.getElementById(id)?.classList.add("on");
+        }, delay));
+      });
+    }, 7450));
+  }
+
+  function finishBoot() {
+    clearBootTimers();
+    document.getElementById("boot-screen").classList.add("hidden");
+    ["el-right", "el-fs", "el-top", "el-left", "el-term", "el-kb"].forEach(id => {
+      document.getElementById(id)?.classList.add("on");
+    });
+  }
+
+  function replayBoot() { runBootSequence(); }
+
+  function updateClock() {
+    const now = new Date();
+    document.getElementById("clock").textContent = now.toTimeString().slice(0, 8);
+    document.getElementById("date-line").innerHTML = now.toDateString().toUpperCase() + "<br/>HOST: MUHAMMAD-NODE";
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  function createGraph(id, base, spread) {
+    const canvas = document.getElementById(id);
+    const ctx = canvas?.getContext("2d");
+    if (!ctx) return () => base;
+    const data = Array(40).fill(base);
+    return () => {
+      data.shift();
+      data.push(Math.max(5, Math.min(98, base + (Math.random() - 0.5) * spread)));
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue("--accent").trim();
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      data.forEach((v, i) => {
+        const x = (i / (data.length - 1)) * canvas.width;
+        const y = canvas.height - (v / 100) * canvas.height;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      return Math.round(data[data.length - 1]);
+    };
+  }
+  const drawCPU = createGraph("cpu-canvas", 24, 34);
+  const drawMEM = createGraph("mem-canvas", 52, 16);
+  const drawNET = createGraph("net-canvas", 35, 45);
+  setInterval(() => {
+    document.getElementById("cpu-pct").textContent = drawCPU() + "%";
+    document.getElementById("mem-pct").textContent = drawMEM() + "%";
+    document.getElementById("net-spd").textContent = (drawNET() / 10).toFixed(1) + " MB/s";
+  }, 550);
+
+  const gCanvas = document.getElementById("globe-canvas");
+  const gCtx = gCanvas?.getContext("2d");
+  let angle = 0;
+  function drawGlobe() {
+    if (!gCtx) return;
+    gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+    const cx = gCanvas.width / 2, cy = gCanvas.height / 2, r = 64;
+    gCtx.strokeStyle = getComputedStyle(document.body).getPropertyValue("--accent").trim();
+    gCtx.globalAlpha = 0.75;
+    gCtx.lineWidth = 1;
+    gCtx.beginPath(); gCtx.arc(cx, cy, r, 0, Math.PI * 2); gCtx.stroke();
+    for (let i = -2; i <= 2; i++) {
+      gCtx.beginPath();
+      gCtx.ellipse(cx, cy + i * 20, Math.sqrt(Math.max(0, r * r - (i * 20) ** 2)), 7, 0, 0, Math.PI * 2);
+      gCtx.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = angle + (i * Math.PI) / 4;
+      gCtx.beginPath();
+      gCtx.ellipse(cx, cy, Math.abs(Math.cos(a)) * r, r, 0, 0, Math.PI * 2);
+      gCtx.stroke();
+    }
+    angle += 0.015;
+    requestAnimationFrame(drawGlobe);
+  }
+  drawGlobe();
+
+  const kbLayout = [
+    ["1","2","3","4","5","6","7","8","9","0","BKSP"],
+    ["Q","W","E","R","T","Y","U","I","O","P"],
+    ["A","S","D","F","G","H","J","K","L","ENTER"],
+    ["Z","X","C","V","B","N","M",".","_","SPACE"]
+  ];
+  const kbEl = document.getElementById("keyboard");
+  const inEl = document.getElementById("term-input");
+  const outEl = document.getElementById("term-output");
+
+  kbLayout.forEach(row => {
+    const rEl = document.createElement("div");
+    rEl.className = "kb-row";
+    row.forEach(k => {
+      const kEl = document.createElement("div");
+      kEl.className = "key" + (k === "SPACE" ? " space" : (k.length > 1 ? " wide" : ""));
+      kEl.dataset.key = k;
+      kEl.textContent = k;
+      kEl.addEventListener("click", () => {
+        flashKey(k);
+        if (k === "BKSP") inEl.value = inEl.value.slice(0, -1);
+        else if (k === "SPACE") inEl.value += " ";
+        else if (k === "ENTER") { handleCommand(inEl.value); inEl.value = ""; }
+        else inEl.value += k.toLowerCase();
+      });
+      rEl.appendChild(kEl);
+    });
+    kbEl.appendChild(rEl);
+  });
+
+  function flashKey(label) {
+    const el = document.querySelector(`.key[data-key="${label}"]`);
+    if (!el) return;
+    el.classList.add("active");
+    setTimeout(() => el.classList.remove("active"), 130);
+  }
+
+  let matrixInterval = null;
+  function toggleMatrix() {
+    const c = document.getElementById("matrix-canvas");
+    if (matrixInterval) { clearInterval(matrixInterval); matrixInterval = null; c.style.display = "none"; return; }
+    c.style.display = "block"; c.width = window.innerWidth; c.height = window.innerHeight;
+    const ctx = c.getContext("2d");
+    const cols = Math.floor(c.width / 16);
+    const drops = Array(cols).fill(1);
+    matrixInterval = setInterval(() => {
+      ctx.fillStyle = "rgba(0,0,0,0.08)"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--accent").trim();
+      ctx.font = "14px monospace";
+      drops.forEach((y, i) => {
+        ctx.fillText(String.fromCharCode(0x30A0 + Math.random() * 96), i * 16, y * 16);
+        if (y * 16 > c.height && Math.random() > 0.975) drops[i] = 0;
+        drops[i]++;
+      });
+    }, 45);
+  }
+
+  function printLine(text, cls = "") {
+    const div = document.createElement("div");
+    if (cls) div.className = cls;
+    div.textContent = text;
+    outEl.appendChild(div);
+    outEl.scrollTop = outEl.scrollHeight;
+  }
+
+  function runPrankScan(deviceKey) {
+    const target = PRANK_DEVICES[deviceKey];
+    if (!target) { printLine("Usage: demo_usb <device1 | device2 | device3>"); return; }
+    printLine(`[+] Detecting USB device: ${target.name}...`, "accent");
+    const steps = [
+      "[*] Handshaking with device interface...",
+      "[*] Running simulated check [||||      ] 40%",
+      "[*] Running simulated check [||||||||||] 100%",
+      `>>> DEMO ACCESS GRANTED | CODE: ${target.pin} <<<`
+    ];
+    steps.forEach((step, i) => setTimeout(() => { printLine(step, i === steps.length - 1 ? "accent" : ""); }, (i + 1) * 750));
+  }
+
+  function handleCommand(raw) {
+    const cmd = raw.trim();
+    if (!cmd) return;
+    printLine(`muhammad@edex:~$ ${cmd}`, "muted");
+    const parts = cmd.toLowerCase().split(/\s+/);
+    switch (parts[0]) {
+      case "help": printLine("Commands: help, hello, boot, status, scan, demo_usb <device1|2|3>, matrix, theme <classic|cyan|cyberpunk|matrix|red>, clear"); break;
+      case "hello": printLine("Hello, Muhammad!", "accent"); break;
+      case "boot": replayBoot(); break;
+      case "status": printLine("USER: MUHAMMAD | LOC: ALMALYK, UZ | MODE: LOCAL SIMULATION"); break;
+      case "scan":
+        printLine("[*] Scanning virtual subnet...");
+        setTimeout(() => printLine("[+] 192.168.1.42 THIS-PC ONLINE", "accent"), 700);
+        break;
+      case "demo_usb": runPrankScan(parts[1]); break;
+      case "matrix": toggleMatrix(); break;
+      case "theme":
+        if (["classic","cyan","cyberpunk","matrix","red"].includes(parts[1])) setTheme(parts[1]);
+        else printLine("Usage: theme <classic|cyan|cyberpunk|matrix|red>");
+        break;
+      case "clear": outEl.innerHTML = ""; break;
+      default: printLine(`Command not found: ${parts[0]}`);
+    }
+  }
+
+  inEl.addEventListener("keydown", e => {
+    const k = e.key === " " ? "SPACE" : (e.key === "Backspace" ? "BKSP" : e.key.toUpperCase());
+    flashKey(k);
+    if (e.key === "Enter") { handleCommand(inEl.value); inEl.value = ""; }
+  });
+
+  printLine("Hello, Muhammad. Session ready.", "accent");
+  runBootSequence();
+</script>
+</body>
+</html>
